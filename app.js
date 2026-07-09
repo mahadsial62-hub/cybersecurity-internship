@@ -11,8 +11,13 @@ const express = require('express');
 const helmet = require('helmet');
 const rateLimit = require('express-rate-limit');
 const cors = require('cors');
+const csrf = require('csurf');
+const cookieParser = require('cookie-parser');
+
 const app = express();
 app.use(express.urlencoded({ extended: true }));
+app.use(cookieParser());
+
 // Security headers
 app.use(helmet());
 app.use(helmet.hsts({ maxAge: 31536000, includeSubDomains: true }));
@@ -31,21 +36,23 @@ const limiter = rateLimit({
 });
 app.use(limiter);
 
+// CSRF protection setup
+const csrfProtection = csrf({ cookie: true });
+
 // Failed login attempts track karne ke liye (Intrusion Detection)
 const failedAttempts = {};
 
-app.get('/', (req, res) => {
-res.send('<h1>Login</h1><form method="POST" action="/login"><input name="username" placeholder="Username"/><br><br><input name="password" type="password" placeholder="Password"/><br><br><button>Login</button></form><br><a href="/signup">Sign Up</a>');
+app.get('/', csrfProtection, (req, res) => {
+  res.send('<h1>Login</h1><form method="POST" action="/login"><input type="hidden" name="_csrf" value="' + req.csrfToken() + '"><input name="username" placeholder="Username"/><br><input name="password" type="password" placeholder="Password"/><br><br><button>Login</button></form><br><a href="/signup">Sign Up</a>');
 });
 
-app.post('/login', (req, res) => {
+app.post('/login', csrfProtection, (req, res) => {
   const u = req.body.username;
   const p = req.body.password;
 
-  // ⚠️ Yeh line jaan boojh kar vulnerable hai (Week 5 demo ke liye)
   const query = `SELECT * FROM users WHERE username = ? AND password = ?`;
 
-db.all(query, [u, p], (err, rows) => {
+  db.all(query, [u, p], (err, rows) => {
     if (err) {
       return res.send('<h2>Error: ' + err.message + '</h2>');
     }
@@ -57,13 +64,13 @@ db.all(query, [u, p], (err, rows) => {
   });
 });
 
-app.get('/signup', (req, res) => {
-res.send('<h1>Sign Up</h1><form method="POST" action="/signup"><input name="name" placeholder="Name"/><br><br><input name="email" placeholder="Email"/><br><br><input name="password" type="password" placeholder="Password"/><br><br><button>Register</button></form>');
+app.get('/signup', csrfProtection, (req, res) => {
+  res.send('<h1>Sign Up</h1><form method="POST" action="/signup"><input type="hidden" name="_csrf" value="' + req.csrfToken() + '"><input name="name" placeholder="Name"/><br><input name="email" placeholder="Email"/><br><input name="password" type="password" placeholder="Password"/><br><br><button>Register</button></form>');
 });
 
-app.post('/signup', (req, res) => {
-const n = req.body.name;
-res.send('<h2>Welcome ' + n + '!</h2><a href="/">Login</a>');
+app.post('/signup', csrfProtection, (req, res) => {
+  const n = req.body.name;
+  res.send('<h2>Welcome ' + n + '!</h2><a href="/">Login</a>');
 });
 
 app.listen(3000, '0.0.0.0', function(){ console.log('Running on http://localhost:3000') });
