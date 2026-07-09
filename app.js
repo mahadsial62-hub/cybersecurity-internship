@@ -13,6 +13,13 @@ const rateLimit = require('express-rate-limit');
 const cors = require('cors');
 const csrf = require('csurf');
 const cookieParser = require('cookie-parser');
+function escapeHtml(str) {
+  return String(str)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
 
 const app = express();
 app.use(express.urlencoded({ extended: true }));
@@ -37,7 +44,7 @@ const limiter = rateLimit({
 app.use(limiter);
 
 // CSRF protection setup
-const csrfProtection = csrf({ cookie: true });
+const csrfProtection = csrf({ cookie: { httpOnly: true } });
 
 // Failed login attempts track karne ke liye (Intrusion Detection)
 const failedAttempts = {};
@@ -57,7 +64,7 @@ app.post('/login', csrfProtection, (req, res) => {
       return res.send('<h2>Error: ' + err.message + '</h2>');
     }
     if (rows.length > 0) {
-      res.send('<h2>Logged in as: ' + u + '</h2><a href="/">Back</a>');
+      res.send('<h2>Logged in as: ' + escapeHtml(u) + '</h2><a href="/">Back</a>');
     } else {
       res.send('<h2>Invalid username or password</h2><a href="/">Back</a>');
     }
@@ -70,7 +77,7 @@ app.get('/signup', csrfProtection, (req, res) => {
 
 app.post('/signup', csrfProtection, (req, res) => {
   const n = req.body.name;
-  res.send('<h2>Welcome ' + n + '!</h2><a href="/">Login</a>');
+  res.send('<h2>Welcome ' + escapeHtml(n) + '!</h2><a href="/">Login</a>');
 });
 
 app.listen(3000, '0.0.0.0', function(){ console.log('Running on http://localhost:3000') });
