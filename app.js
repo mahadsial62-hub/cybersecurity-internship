@@ -1,3 +1,12 @@
+const sqlite3 = require('sqlite3').verbose();
+const db = new sqlite3.Database(':memory:');
+
+db.serialize(() => {
+  db.run("CREATE TABLE users (username TEXT, password TEXT)");
+  db.run("INSERT INTO users (username, password) VALUES ('admin', '1234')");
+  db.run("INSERT INTO users (username, password) VALUES ('mahad', 'password123')");
+});
+
 const express = require('express');
 const helmet = require('helmet');
 const rateLimit = require('express-rate-limit');
@@ -31,20 +40,21 @@ res.send('<h1>Login</h1><form method="POST" action="/login"><input name="usernam
 
 app.post('/login', (req, res) => {
   const u = req.body.username;
-  const ip = req.ip;
+  const p = req.body.password;
 
-  if (!failedAttempts[ip]) failedAttempts[ip] = 0;
+  // ⚠️ Yeh line jaan boojh kar vulnerable hai (Week 5 demo ke liye)
+  const query = `SELECT * FROM users WHERE username = ? AND password = ?`;
 
-  // Yahan hum abhi koi real password check nahi kar rahe (aap ki app mein password field hi nahi hai)
-  // Lekin agar aage password add karein, to fail hone par yeh counter badhega:
-  // failedAttempts[ip]++;
-
-  if (failedAttempts[ip] >= 5) {
-    console.log(`ALERT: IP ${ip} has ${failedAttempts[ip]} failed login attempts!`);
-    return res.status(429).send('<h2>Too many failed attempts. Try again later.</h2>');
-  }
-
-  res.send('<h2>Logged in as: ' + u + '</h2><a href="/">Back</a>');
+db.all(query, [u, p], (err, rows) => {
+    if (err) {
+      return res.send('<h2>Error: ' + err.message + '</h2>');
+    }
+    if (rows.length > 0) {
+      res.send('<h2>Logged in as: ' + u + '</h2><a href="/">Back</a>');
+    } else {
+      res.send('<h2>Invalid username or password</h2><a href="/">Back</a>');
+    }
+  });
 });
 
 app.get('/signup', (req, res) => {
@@ -56,4 +66,4 @@ const n = req.body.name;
 res.send('<h2>Welcome ' + n + '!</h2><a href="/">Login</a>');
 });
 
-app.listen(3000, function(){ console.log('Running on http://localhost:3000'); });
+app.listen(3000, '0.0.0.0', function(){ console.log('Running on http://localhost:3000') });
